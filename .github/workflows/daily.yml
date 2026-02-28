@@ -1,0 +1,40 @@
+name: arXiv Daily Digest
+
+on:
+  schedule:
+    - cron: '0 2 * * 1-5'  # UTC 2:00 = 北京时间 10:00，工作日
+  workflow_dispatch:  # 手动触发
+
+permissions:
+  contents: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install openai requests
+
+      - name: Run digest
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          MODEL_NAME: ${{ vars.MODEL_NAME || 'deepseek-chat' }}
+          KEYWORDS: ${{ vars.KEYWORDS || 'machine learning' }}
+          LANGUAGE: ${{ vars.LANGUAGE || 'Chinese' }}
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+        run: python scripts/digest.py
+
+      - name: Commit results
+        run: |
+          git config user.name "arxiv-bot"
+          git config user.email "bot@arxiv-daily-digest"
+          git add papers/
+          git diff --cached --quiet || git commit -m "📚 $(date +%Y-%m-%d) digest"
+          git push
